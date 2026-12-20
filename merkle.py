@@ -15,6 +15,7 @@ def merkle_root_synthetic(records):
     return level[0]  
 
 
+
 def merkle_proof_synthetic(records, index): # synthetic 
     if index < 0 or index >= len(records):  # synthetic
         return []  # synthetic
