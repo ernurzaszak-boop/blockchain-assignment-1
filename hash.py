@@ -10,6 +10,7 @@ K_BORROWED = [
 ]  
 
 
+
 def _right_rotate_borrowed(value, shift):  
     return ((value >> shift) | (value << (32 - shift))) & 0xFFFFFFFF  
 
