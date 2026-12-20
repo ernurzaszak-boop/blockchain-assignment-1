@@ -4,6 +4,7 @@ import time
 from hash import sha256_borrowed 
 from merkle import merkle_root_synthetic 
 
+
 CHAIN_FILE_SUGGESTED = "chain.json" 
 
 
