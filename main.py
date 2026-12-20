@@ -72,6 +72,7 @@ def auto_run_client(): # auto
                 print(f"  Merkle root: {h['merkle_root']}") # auto
                 print(f"  Hash:        {b['hash']}") # auto
                 print(f"  Records ({len(b['records'])}): {b['records']}")  # auto
+                
 
         elif choice == "6":  # auto
             data = load_chain_suggested()  # auto
