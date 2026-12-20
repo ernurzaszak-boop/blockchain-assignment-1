@@ -7,3 +7,4 @@ assert merkle_root_synthetic(["a", "b"]) == "62af5c3cb8da3e4f25061e829ebeea5c751
 assert merkle_root_synthetic(["a", "b", "c"]) == "0bdf27bf7ec894ca7cadfe491ec1a3ece840f117989e8c5e9bd7086467bf6c38"  # [AI]
 print("All test vectors passed!")  
 print("Avalanche diff ('abc' vs 'abd'):", avalanche_diff_artificial("abc", "abd"), "bits")  
+
