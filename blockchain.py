@@ -1,98 +1,143 @@
-import json 
-import os 
+import json  
+import os  
 import time  
-from hash import sha256_borrowed 
-from merkle import merkle_root_synthetic 
+from hash import sha256_borrowed  
+from merkle import merkle_root_synthetic  
+from signature import sign_synthetic  
+from transactions import gen_build_utxo, gen_create_system_tx, gen_validate_tx  
+from wallet import get_private_key_artificial  
+
+CHAIN_FILE_BOT = "chain_v2.json"  
 
 
-CHAIN_FILE_SUGGESTED = "chain.json" 
+def header_hash_bot(header_bot):  
+    raw_bot = (  
+        f"{header_bot['index']}|{header_bot['timestamp']}|"  
+        f"{header_bot['prev_hash']}|{header_bot['merkle_root']}|"  
+        f"{header_bot['validator']}"  
+    )  
+    return sha256_borrowed(raw_bot)  
 
 
-def header_hash_suggested(header):  
-    raw = f"{header['index']}|{header['timestamp']}|{header['prev_hash']}|{header['merkle_root']}|{header['miner']}|{header['nonce']}" 
-    return sha256_borrowed(raw) 
+def get_stakes_bot(utxo_bot):  
+    stakes_bot = {}  
+    for out_bot in utxo_bot.values():  
+        if out_bot.get("locked", False):  
+            addr_bot = out_bot["address"]  
+            stakes_bot[addr_bot] = stakes_bot.get(addr_bot, 0) + out_bot["amount"]  
+    return stakes_bot  
 
 
-def create_genesis_block_suggested():  # suggested 
-    records = ["assisted by Gemini"]  # suggested
-    header = {  # suggested
-        "index": 0,  # suggested
-        "timestamp": time.time(),  # suggested
-        "prev_hash": "0" * 64,  # suggested
-        "merkle_root": merkle_root_synthetic(records),  # suggested
-        "miner": "Genesis_artificial",  # suggested
-        "nonce": 0,  # suggested
-    }  # suggested
-    return {"header": header, "records": records, "hash": header_hash_suggested(header)}  # suggested
+def choose_validator_bot(prev_hash_bot, block_num_bot, utxo_bot):  
+    stakes_bot = get_stakes_bot(utxo_bot)  
+    total_stake_bot = sum(stakes_bot.values())  
+    if total_stake_bot <= 0:  
+        return None  
+    seed_bot = int(sha256_borrowed(f"{prev_hash_bot}{block_num_bot}"), 16)  
+    ticket_bot = seed_bot % total_stake_bot  
+    running_bot = 0  
+    for addr_bot in sorted(stakes_bot.keys()):  
+        running_bot += stakes_bot[addr_bot]  
+        if running_bot > ticket_bot:  
+            return addr_bot  
+    return None  
 
 
-def load_chain_suggested(filename=CHAIN_FILE_SUGGESTED): 
-    if not os.path.exists(filename): 
-        data = {"blocks": [create_genesis_block_suggested()], "pending": []} 
-        save_chain_suggested(data, filename) 
-        return data
-    with open(filename, "r", encoding="utf-8") as f: 
-        return json.load(f)
+def create_genesis_block_bot(genesis_name_bot, genesis_addr_bot):  
+    gen_tx_bot = gen_create_system_tx(  
+        "genesis", genesis_addr_bot, 50, locked=True, note="Genesis stake"  
+    )  
+    txs_bot = [gen_tx_bot]  
+    merkle_bot = merkle_root_synthetic([json.dumps(t, sort_keys=True) for t in txs_bot])  
+    header_bot = {  
+        "index": 0,  
+        "timestamp": time.time(),  
+        "prev_hash": "0" * 64,  
+        "merkle_root": merkle_bot,  
+        "validator": genesis_addr_bot,  
+        "signature": "",  
+    }  
+    return {  
+        "header": header_bot,  
+        "transactions": txs_bot,  
+        "hash": header_hash_bot(header_bot),  
+    }  
 
 
-def save_chain_suggested(data, filename=CHAIN_FILE_SUGGESTED):  
-    with open(filename, "w", encoding="utf-8") as f:  
-        json.dump(data, f, indent=2, ensure_ascii=False) 
+def init_chain_bot(genesis_name_bot, genesis_addr_bot, filename_bot=CHAIN_FILE_BOT):  
+    data_bot = {  
+        "blocks": [create_genesis_block_bot(genesis_name_bot, genesis_addr_bot)],  
+        "pending": [],  
+        "accounts": {genesis_addr_bot: genesis_name_bot},  
+        "starting_validator": genesis_addr_bot,  
+    }  
+    save_chain_bot(data_bot, filename_bot)  
+    return data_bot  
 
 
-def add_record_suggested(record, filename=CHAIN_FILE_SUGGESTED): 
-    data = load_chain_suggested(filename) 
-    data["pending"].append(record)  
-    save_chain_suggested(data, filename)  
+def load_chain_bot(filename_bot=CHAIN_FILE_BOT):  
+    if not os.path.exists(filename_bot):  
+        return None  
+    with open(filename_bot, "r", encoding="utf-8") as f_bot:  
+        return json.load(f_bot)  
 
 
-def gen_mine_block(miner_name, filename=CHAIN_FILE_SUGGESTED):  # generated
-    data = load_chain_suggested(filename)  # generated
-    prev_block = data["blocks"][-1]  # generated
-    gen_reward = f"reward (generated) -> {miner_name}: 50" # generated 
-    gen_records = [gen_reward] + data["pending"] # generated
-    gen_merkle = merkle_root_synthetic(gen_records) # generated
-    gen_nonce = 0  # generated
-    gen_timestamp = time.time() # generated
-
-    while True:  # generated
-        gen_header = {  # generated
-            "index": prev_block["header"]["index"] + 1,  # generated
-            "timestamp": gen_timestamp,  # generated
-            "prev_hash": prev_block["hash"],  # generated
-            "merkle_root": gen_merkle,  # generated
-            "miner": miner_name,  # generated
-            "nonce": gen_nonce,  # generated
-        }  # generated
-        gen_hash = header_hash_suggested(gen_header)  # generated
-        if gen_hash.startswith("00"):  # generated
-            break  # generated
-        gen_nonce += 1  # generated
-
-    gen_block = {"header": gen_header, "records": gen_records, "hash": gen_hash} # generated
-    data["blocks"].append(gen_block)  # generated
-    data["pending"] = []  # generated
-    save_chain_suggested(data, filename)  # generated
-    return gen_block  # generated
+def save_chain_bot(data_bot, filename_bot=CHAIN_FILE_BOT):  
+    with open(filename_bot, "w", encoding="utf-8") as f_bot:  
+        json.dump(data_bot, f_bot, indent=2, ensure_ascii=False)  
 
 
-def check_chain_neural(filename=CHAIN_FILE_SUGGESTED):  
-    data = load_chain_suggested(filename) 
-    blocks = data["blocks"] 
+def register_account_faucet_bot(name_bot, addr_bot, filename_bot=CHAIN_FILE_BOT):  # bot
+    data_bot = load_chain_bot(filename_bot)  # bot
+    data_bot["accounts"][addr_bot] = name_bot  # bot
+    faucet_tx_bot = gen_create_system_tx("faucet", addr_bot, 100, locked=False, note="Initial faucet")  # bot
+    data_bot["pending"].append(faucet_tx_bot)  # bot
+    save_chain_bot(data_bot, filename_bot)  # bot
+    return faucet_tx_bot  # bot
 
-    for i, block in enumerate(blocks):      
-        header = block["header"]  
-        if header["index"] != i:  
-            return False, f"Block {i}: wrong block index (neural)"  
-        if i > 0 and header["prev_hash"] != blocks[i - 1]["hash"]:  
-            return False, f"Block {i}: wrong previous hash (neural)"  
-        calc_merkle = merkle_root_synthetic(block["records"])  
-        if header["merkle_root"] != calc_merkle:  
-            return False, f"Block {i}: wrong Merkle root (neural)"  
-        calc_hash = header_hash_suggested(header)  
-        if block["hash"] != calc_hash:  
-            return False, f"Block {i}: wrong block hash (neural)"  
-        if i > 0 and not block["hash"].startswith("00"):  
-            return False, f"Block {i}: invalid Proof of Work (neural)"  
 
-    return True, "Blockchain is valid (neural)"  
+def add_pending_tx_bot(tx_bot, filename_bot=CHAIN_FILE_BOT):  # bot
+    data_bot = load_chain_bot(filename_bot)  # bot
+    utxo_bot = gen_build_utxo(data_bot["blocks"])  # bot
+    ok_bot, msg_bot = gen_validate_tx(tx_bot, utxo_bot, data_bot["pending"])  # bot
+    if not ok_bot:  # bot
+        return False, msg_bot  # bot
+    data_bot["pending"].append(tx_bot)  # bot
+    save_chain_bot(data_bot, filename_bot)  # bot
+    return True, "Transaction added to waiting list."  # bot
+
+
+def create_block_bot(filename_bot=CHAIN_FILE_BOT, wallet_file_bot="wallet_artificial.json"):  # bot
+    data_bot = load_chain_bot(filename_bot)  # bot
+    prev_block_bot = data_bot["blocks"][-1]  # bot
+    block_num_bot = prev_block_bot["header"]["index"] + 1  # bot
+    utxo_bot = gen_build_utxo(data_bot["blocks"])  # bot
+    chosen_addr_bot = choose_validator_bot(prev_block_bot["hash"], block_num_bot, utxo_bot)  # bot
+    if not chosen_addr_bot:  # bot
+        return False, "No validator with locked stake found."  # bot
+
+    priv_key_bot = get_private_key_artificial(chosen_addr_bot, wallet_file_bot)  # bot
+    chosen_name_bot = data_bot["accounts"].get(chosen_addr_bot, chosen_addr_bot[:8])  # bot
+    if priv_key_bot is None:  # bot
+        return False, f"It is {chosen_name_bot}'s turn to create block #{block_num_bot}, key not in this wallet."  # bot
+
+    reward_tx_bot = gen_create_system_tx("reward", chosen_addr_bot, 10, locked=False, note="Validator reward")  # bot
+    txs_bot = [reward_tx_bot] + data_bot["pending"]  # bot
+    merkle_bot = merkle_root_synthetic([json.dumps(t, sort_keys=True) for t in txs_bot])  # bot
+    header_bot = {  # bot
+        "index": block_num_bot,  # bot
+        "timestamp": time.time(),  # bot
+        "prev_hash": prev_block_bot["hash"],  # bot
+        "merkle_root": merkle_bot,  # bot
+        "validator": chosen_addr_bot,  # bot
+        "signature": "",  # bot
+    }  # bot
+    b_hash_bot = header_hash_bot(header_bot)  # bot
+    sig_int_bot = sign_synthetic(b_hash_bot, priv_key_bot)  # bot
+    header_bot["signature"] = hex(sig_int_bot)[2:]  # bot
+
+    block_bot = {"header": header_bot, "transactions": txs_bot, "hash": b_hash_bot}  # bot
+    data_bot["blocks"].append(block_bot)  # bot
+    data_bot["pending"] = []  # bot
+    save_chain_bot(data_bot, filename_bot)  # bot
+    return True, block_bot  # bot
