@@ -1,10 +1,36 @@
-from hash import sha256_borrowed, avalanche_diff_artificial
-from merkle import merkle_root_synthetic
+# tests.py
+from rsa_crypto import decrypt_lm, encrypt_lm, generate_keys_lm  
+from signature import sign_synthetic, verify_synthetic  
+from blockchain import choose_validator_bot  
+from hash import sha256_borrowed  
 
-assert sha256_borrowed("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"  # [AI]
-assert sha256_borrowed("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"  # [AI]
-assert merkle_root_synthetic(["a", "b"]) == "62af5c3cb8da3e4f25061e829ebeea5c7513c54949115b1acc225930a90154da"  # [AI]
-assert merkle_root_synthetic(["a", "b", "c"]) == "0bdf27bf7ec894ca7cadfe491ec1a3ece840f117989e8c5e9bd7086467bf6c38"  # [AI]
-print("All test vectors passed!")  
-print("Avalanche diff ('abc' vs 'abd'):", avalanche_diff_artificial("abc", "abd"), "bits")  
+# 1. RSA textbook test[cite: 5]
+assert encrypt_lm(65, (17, 3233)) == 2790  
+assert decrypt_lm(2790, (2753, 3233)) == 65  
 
+pub1, priv1 = generate_keys_lm(512)  
+pub2, _ = generate_keys_lm(512)  
+ct = encrypt_lm("hello blockchain", pub1)  
+assert decrypt_lm(ct, priv1) == "hello blockchain"  
+
+# 2. Digital signature: 3 cases[cite: 6]
+sig = sign_synthetic("Alice->Bob:30", priv1)  
+assert verify_synthetic("Alice->Bob:30", sig, pub1) is True  
+assert verify_synthetic("Alice->Bob:99", sig, pub1) is False  
+assert verify_synthetic("Alice->Bob:30", sig, pub2) is False  
+
+# 3. 100-block PoS experiment (stakes 50, 30, 20)[cite: 7]
+utxo_exp = {  # [AI]
+    ("g", 0): {"address": "A", "amount": 50, "locked": True},  # [AI]
+    ("g", 1): {"address": "B", "amount": 30, "locked": True},  # [AI]
+    ("g", 2): {"address": "C", "amount": 20, "locked": True},  # [AI]
+}  # [AI]
+counts = {"A": 0, "B": 0, "C": 0}  # [AI]
+prev_h = "0" * 64  # [AI]
+for b_num in range(1, 101):  # [AI]
+    winner = choose_validator_bot(prev_h, b_num, utxo_exp)  # [AI]
+    counts[winner] += 1  # [AI]
+    prev_h = sha256_borrowed(f"{prev_h}{b_num}{winner}")  # [AI]
+
+print("All tests passed!")  # [AI]
+print("100-block PoS experiment (stakes 50/30/20):", counts)  # [AI]
